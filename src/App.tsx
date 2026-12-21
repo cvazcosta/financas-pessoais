@@ -1,56 +1,161 @@
+import { useMemo, useState } from 'react'
+import { calculateTotalEffectiveCash } from './domain'
+import { AccountsPanel } from './features'
+import { useFinanceState } from './storage'
+import type { Account } from './types/finance'
+
+type ActiveTab = 'overview' | 'accounts'
+
+function formatBRL(value: number): string {
+  return value.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  })
+}
+
 export function App() {
+  const { state, setState } = useFinanceState()
+  const [activeTab, setActiveTab] = useState<ActiveTab>('accounts')
+
+  const ledgerData = useMemo(
+    () => ({
+      incomes: state.incomes,
+      expenses: state.expenses,
+      stewardshipEntries: state.stewardshipEntries,
+    }),
+    [state.expenses, state.incomes, state.stewardshipEntries],
+  )
+
+  const totalEffectiveCash = useMemo(
+    () => calculateTotalEffectiveCash(state.accounts, ledgerData),
+    [ledgerData, state.accounts],
+  )
+
+  function handleAddAccount(
+    input: Omit<Account, 'id' | 'createdAt' | 'updatedAt'>,
+  ) {
+    const now = new Date().toISOString()
+    const newAccount: Account = {
+      ...input,
+      id: crypto.randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+    }
+    setState((prev) => ({
+      ...prev,
+      accounts: [...prev.accounts, newAccount],
+    }))
+  }
+
+  function handleUpdateAccount(
+    id: string,
+    input: Omit<Account, 'id' | 'createdAt' | 'updatedAt'>,
+  ) {
+    const now = new Date().toISOString()
+    setState((prev) => ({
+      ...prev,
+      accounts: prev.accounts.map((account) =>
+        account.id === id
+          ? {
+              ...account,
+              ...input,
+              updatedAt: now,
+            }
+          : account,
+      ),
+    }))
+  }
+
+  function handleDeleteAccount(id: string) {
+    setState((prev) => ({
+      ...prev,
+      accounts: prev.accounts.filter((account) => account.id !== id),
+    }))
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-indigo-600" />
             <h1 className="text-lg font-semibold tracking-tight">
               Finanças &amp; Mordomia
             </h1>
           </div>
-          <span className="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-600 tabular-nums">
-            schema v1 · local-first
-          </span>
+
+          <nav className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                activeTab === 'overview'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              Visão Geral
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('accounts')}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                activeTab === 'accounts'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              Contas &amp; Extrato
+            </button>
+          </nav>
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h2 className="text-base font-semibold text-slate-900">
-            Estrutura inicial pronta
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Base React + TypeScript + Tailwind CSS configurada com modelos de
-            domínio para contas, extrato, regime de caixa e mordomia cristã.
-          </p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Dinheiro efetivo
-              </p>
-              <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
-                R$ 0,00
-              </p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Balanço do mês
-              </p>
-              <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
-                R$ 0,00
-              </p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Restituição de dízimo
-              </p>
-              <p className="mt-1 text-xl font-semibold text-indigo-600 tabular-nums">
-                R$ 0,00
-              </p>
+        {activeTab === 'overview' ? (
+          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+            <h2 className="text-base font-semibold text-slate-900">
+              Resumo atual
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Visão consolidada do dinheiro efetivo em suas contas e reservas.
+            </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Dinheiro efetivo
+                </p>
+                <p className="mt-1 text-xl font-semibold text-indigo-600 tabular-nums">
+                  {formatBRL(totalEffectiveCash)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Contas ativas
+                </p>
+                <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
+                  {state.accounts.length}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Restituição de dízimo
+                </p>
+                <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
+                  R$ 0,00
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <AccountsPanel
+            accounts={state.accounts}
+            ledgerData={ledgerData}
+            onAddAccount={handleAddAccount}
+            onUpdateAccount={handleUpdateAccount}
+            onDeleteAccount={handleDeleteAccount}
+          />
+        )}
       </main>
     </div>
   )
