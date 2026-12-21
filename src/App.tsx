@@ -1,11 +1,8 @@
 import { useMemo, useState } from 'react'
 import {
-  calculateStewardshipSummary,
-  calculateTotalEffectiveCash,
-} from './domain'
-import {
   AccountsPanel,
   CardsPanel,
+  DashboardPanel,
   ExpensesPanel,
   IncomePanel,
   StewardshipPanel,
@@ -29,18 +26,9 @@ type ActiveTab =
   | 'expenses'
   | 'cards'
 
-function formatBRL(value: number): string {
-  return value.toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  })
-}
-
 export function App() {
   const { state, setState } = useFinanceState()
-  const [activeTab, setActiveTab] = useState<ActiveTab>('accounts')
-
-  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
+  const [activeTab, setActiveTab] = useState<ActiveTab>('overview')
 
   const ledgerData = useMemo(
     () => ({
@@ -49,21 +37,6 @@ export function App() {
       stewardshipEntries: state.stewardshipEntries,
     }),
     [state.expenses, state.incomes, state.stewardshipEntries],
-  )
-
-  const totalEffectiveCash = useMemo(
-    () => calculateTotalEffectiveCash(state.accounts, ledgerData),
-    [ledgerData, state.accounts],
-  )
-
-  const stewardshipSummary = useMemo(
-    () =>
-      calculateStewardshipSummary(
-        state.incomes,
-        state.stewardshipEntries,
-        currentMonth,
-      ),
-    [currentMonth, state.incomes, state.stewardshipEntries],
   )
 
   function handleAddAccount(
@@ -320,7 +293,7 @@ export function App() {
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              Visão Geral
+              Dashboard
             </button>
             <button
               type="button"
@@ -383,46 +356,11 @@ export function App() {
 
       <main className="mx-auto max-w-5xl px-4 py-8">
         {activeTab === 'overview' && (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-base font-semibold text-slate-900">
-              Resumo atual
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Visão consolidada do dinheiro efetivo em suas contas e mordomia.
-            </p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Dinheiro efetivo
-                </p>
-                <p className="mt-1 text-xl font-semibold text-indigo-600 tabular-nums">
-                  {formatBRL(totalEffectiveCash)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Dízimo esperado ({currentMonth})
-                </p>
-                <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
-                  {formatBRL(stewardshipSummary.expectedTitheMonth)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Restituição acumulada
-                </p>
-                <p
-                  className={`mt-1 text-xl font-semibold tabular-nums ${
-                    stewardshipSummary.carryoverToRestore > 0
-                      ? 'text-indigo-600'
-                      : 'text-emerald-600'
-                  }`}
-                >
-                  {formatBRL(stewardshipSummary.carryoverToRestore)}
-                </p>
-              </div>
-            </div>
-          </div>
+          <DashboardPanel
+            state={state}
+            onReplaceState={setState}
+            onNavigateToExpenses={() => setActiveTab('expenses')}
+          />
         )}
 
         {activeTab === 'accounts' && (
