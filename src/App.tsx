@@ -211,6 +211,23 @@ export function App() {
     }))
   }
 
+  function handleUpdateCard(
+    id: string,
+    input: Omit<CreditCard, 'id' | 'createdAt'>,
+  ) {
+    setState((prev) => ({
+      ...prev,
+      creditCards: prev.creditCards.map((card) =>
+        card.id === id
+          ? {
+              ...card,
+              ...input,
+            }
+          : card,
+      ),
+    }))
+  }
+
   function handleDeleteCard(id: string) {
     setState((prev) => ({
       ...prev,
@@ -235,11 +252,64 @@ export function App() {
     }))
   }
 
+  function handleUpdatePurchase(
+    id: string,
+    input: Omit<InstallmentPurchase, 'id' | 'createdAt'>,
+  ) {
+    setState((prev) => ({
+      ...prev,
+      installmentPurchases: prev.installmentPurchases.map((purchase) =>
+        purchase.id === id
+          ? {
+              ...purchase,
+              ...input,
+            }
+          : purchase,
+      ),
+    }))
+  }
+
   function handleDeletePurchase(id: string) {
     setState((prev) => ({
       ...prev,
       installmentPurchases: prev.installmentPurchases.filter(
         (purchase) => purchase.id !== id,
+      ),
+    }))
+  }
+
+  function handleRenamePurchaseCategory(
+    oldCategory: string,
+    newCategory: string,
+  ) {
+    const targetKey = oldCategory.trim().toLocaleLowerCase('pt-BR')
+    const nextName = newCategory.trim()
+    if (!nextName) return
+
+    setState((prev) => ({
+      ...prev,
+      installmentPurchases: prev.installmentPurchases.map((purchase) =>
+        purchase.category.trim().toLocaleLowerCase('pt-BR') === targetKey
+          ? {
+              ...purchase,
+              category: nextName,
+            }
+          : purchase,
+      ),
+    }))
+  }
+
+  function handleDeletePurchaseCategory(categoryToDelete: string) {
+    const targetKey = categoryToDelete.trim().toLocaleLowerCase('pt-BR')
+    setState((prev) => ({
+      ...prev,
+      installmentPurchases: prev.installmentPurchases.map((purchase) =>
+        purchase.category.trim().toLocaleLowerCase('pt-BR') === targetKey
+          ? {
+              ...purchase,
+              category: '',
+            }
+          : purchase,
       ),
     }))
   }
@@ -411,9 +481,13 @@ export function App() {
             purchases={state.installmentPurchases}
             expenses={state.expenses}
             onAddCard={handleAddCard}
+            onUpdateCard={handleUpdateCard}
             onDeleteCard={handleDeleteCard}
             onAddPurchase={handleAddPurchase}
+            onUpdatePurchase={handleUpdatePurchase}
             onDeletePurchase={handleDeletePurchase}
+            onRenameCategory={handleRenamePurchaseCategory}
+            onDeleteCategory={handleDeletePurchaseCategory}
             onPayInvoice={handlePayInvoice}
           />
         )}
