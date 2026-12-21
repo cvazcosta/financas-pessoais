@@ -1,9 +1,6 @@
 import type { ExpenseBill } from '../types/finance'
+import { fromCents, toCents } from './money'
 import { getYearMonth } from './tithe'
-
-function roundCurrency(value: number): number {
-  return Math.round(value * 100) / 100
-}
 
 /**
  * Retorna a data efetiva de caixa de uma despesa paga.
@@ -35,11 +32,11 @@ export function sumMonthlyPaidExpenses(
   expenses: ExpenseBill[],
   yearMonth: string,
 ): number {
-  const total = getPaidExpensesForMonth(expenses, yearMonth).reduce(
-    (sum, expense) => sum + expense.amount,
+  const totalCents = getPaidExpensesForMonth(expenses, yearMonth).reduce(
+    (sum, expense) => sum + toCents(expense.amount),
     0,
   )
-  return roundCurrency(total)
+  return fromCents(totalCents)
 }
 
 /**
@@ -55,9 +52,9 @@ export function getPendingExpenses(expenses: ExpenseBill[]): ExpenseBill[] {
  * Soma o valor total das despesas pendentes.
  */
 export function sumPendingExpenses(expenses: ExpenseBill[]): number {
-  const total = expenses.reduce((sum, expense) => {
+  const totalCents = expenses.reduce((sum, expense) => {
     if (expense.status !== 'pending') return sum
-    return sum + expense.amount
+    return sum + toCents(expense.amount)
   }, 0)
-  return roundCurrency(total)
+  return fromCents(totalCents)
 }

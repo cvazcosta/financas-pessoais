@@ -3,9 +3,12 @@ import {
   calculateMonthlyTitheSummary,
   calculateStewardshipSummary,
   calculateTotalEffectiveCash,
+  fromCents,
   getMonthlyInvoicesByCard,
   getPendingExpenses,
+  sumAmounts,
   sumMonthlyPaidExpenses,
+  toCents,
 } from '../../domain'
 import {
   exportBackupJson,
@@ -29,10 +32,6 @@ function formatBRL(value: number): string {
     style: 'currency',
     currency: 'BRL',
   })
-}
-
-function roundCurrency(value: number): number {
-  return Math.round(value * 100) / 100
 }
 
 export function DashboardPanel({
@@ -99,13 +98,13 @@ export function DashboardPanel({
       selectedMonth,
     )
 
-    const total = invoices.reduce((sum, invoice) => {
+    const totalCents = invoices.reduce((sum, invoice) => {
       const marker = getCardInvoiceMarker(invoice.cardId, selectedMonth)
       if (paidMarkers.has(marker)) return sum
-      return sum + invoice.totalAmount
+      return sum + toCents(invoice.totalAmount)
     }, 0)
 
-    return roundCurrency(total)
+    return fromCents(totalCents)
   }, [
     selectedMonth,
     state.creditCards,
@@ -115,22 +114,28 @@ export function DashboardPanel({
 
   const stewardshipOutflowsMonth = useMemo(
     () =>
-      roundCurrency(
-        stewardshipSummary.paidTitheMonth + stewardshipSummary.offeringsMonth,
-      ),
+      sumAmounts([
+        stewardshipSummary.paidTitheMonth,
+        stewardshipSummary.offeringsMonth,
+      ]),
     [stewardshipSummary.offeringsMonth, stewardshipSummary.paidTitheMonth],
   )
 
   const totalOutflowsMonth = useMemo(
     () =>
-      roundCurrency(
-        paidExpensesMonth + stewardshipOutflowsMonth + unpaidInvoicesMonth,
-      ),
+      sumAmounts([
+        paidExpensesMonth,
+        stewardshipOutflowsMonth,
+        unpaidInvoicesMonth,
+      ]),
     [paidExpensesMonth, stewardshipOutflowsMonth, unpaidInvoicesMonth],
   )
 
   const monthlyBalance = useMemo(
-    () => roundCurrency(monthlyIncomeSummary.totalIncome - totalOutflowsMonth),
+    () =>
+      fromCents(
+        toCents(monthlyIncomeSummary.totalIncome) - toCents(totalOutflowsMonth),
+      ),
     [monthlyIncomeSummary.totalIncome, totalOutflowsMonth],
   )
 

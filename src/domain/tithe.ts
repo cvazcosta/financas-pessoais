@@ -1,4 +1,5 @@
 import type { IncomeEntry, StewardshipEntry } from '../types/finance'
+import { calculatePercentage, fromCents, toCents } from './money'
 
 export interface TitheSummary {
   totalIncome: number
@@ -16,10 +17,6 @@ export interface StewardshipSummary {
   carryoverToRestore: number
 }
 
-function roundCurrency(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
 /**
  * Extrai o prefixo YYYY-MM de uma data ISO YYYY-MM-DD.
  */
@@ -28,10 +25,10 @@ export function getYearMonth(isoDate: string): string {
 }
 
 /**
- * Calcula 10% sobre uma base monetária com arredondamento de centavos.
+ * Calcula 10% sobre uma base monetária em centavos inteiros.
  */
 export function calculateTenPercent(amount: number): number {
-  return roundCurrency(amount * 0.1)
+  return calculatePercentage(amount, 10)
 }
 
 /**
@@ -41,25 +38,25 @@ export function sumMonthlyTitheableIncome(
   incomes: IncomeEntry[],
   yearMonth: string,
 ): number {
-  const total = incomes.reduce((sum, entry) => {
+  const totalCents = incomes.reduce((sum, entry) => {
     if (!entry.isTitheable) return sum
     if (getYearMonth(entry.date) !== yearMonth) return sum
-    return sum + entry.amount
+    return sum + toCents(entry.amount)
   }, 0)
 
-  return roundCurrency(total)
+  return fromCents(totalCents)
 }
 
 /**
  * Soma todas as entradas dizimáveis no acumulado histórico.
  */
 export function sumCumulativeTitheableIncome(incomes: IncomeEntry[]): number {
-  const total = incomes.reduce((sum, entry) => {
+  const totalCents = incomes.reduce((sum, entry) => {
     if (!entry.isTitheable) return sum
-    return sum + entry.amount
+    return sum + toCents(entry.amount)
   }, 0)
 
-  return roundCurrency(total)
+  return fromCents(totalCents)
 }
 
 /**
@@ -69,24 +66,24 @@ export function calculateMonthlyTitheSummary(
   incomes: IncomeEntry[],
   yearMonth: string,
 ): TitheSummary {
-  let totalIncome = 0
-  let titheableIncome = 0
+  let totalCents = 0
+  let titheableCents = 0
 
   for (const entry of incomes) {
     if (getYearMonth(entry.date) !== yearMonth) continue
-    totalIncome += entry.amount
+    const cents = toCents(entry.amount)
+    totalCents += cents
     if (entry.isTitheable) {
-      titheableIncome += entry.amount
+      titheableCents += cents
     }
   }
 
-  const roundedTotal = roundCurrency(totalIncome)
-  const roundedTitheable = roundCurrency(titheableIncome)
+  const titheableIncome = fromCents(titheableCents)
 
   return {
-    totalIncome: roundedTotal,
-    titheableIncome: roundedTitheable,
-    expectedTithe: calculateTenPercent(roundedTitheable),
+    totalIncome: fromCents(totalCents),
+    titheableIncome,
+    expectedTithe: calculateTenPercent(titheableIncome),
   }
 }
 
@@ -96,23 +93,23 @@ export function calculateMonthlyTitheSummary(
 export function calculateCumulativeTitheSummary(
   incomes: IncomeEntry[],
 ): TitheSummary {
-  let totalIncome = 0
-  let titheableIncome = 0
+  let totalCents = 0
+  let titheableCents = 0
 
   for (const entry of incomes) {
-    totalIncome += entry.amount
+    const cents = toCents(entry.amount)
+    totalCents += cents
     if (entry.isTitheable) {
-      titheableIncome += entry.amount
+      titheableCents += cents
     }
   }
 
-  const roundedTotal = roundCurrency(totalIncome)
-  const roundedTitheable = roundCurrency(titheableIncome)
+  const titheableIncome = fromCents(titheableCents)
 
   return {
-    totalIncome: roundedTotal,
-    titheableIncome: roundedTitheable,
-    expectedTithe: calculateTenPercent(roundedTitheable),
+    totalIncome: fromCents(totalCents),
+    titheableIncome,
+    expectedTithe: calculateTenPercent(titheableIncome),
   }
 }
 
@@ -132,33 +129,33 @@ export function calculateStewardshipSummary(
     sumCumulativeTitheableIncome(incomes),
   )
 
-  let paidTitheMonth = 0
-  let offeringsMonth = 0
-  let cumulativePaidTithe = 0
+  let paidTitheMonthCents = 0
+  let offeringsMonthCents = 0
+  let cumulativePaidTitheCents = 0
 
   for (const entry of stewardshipEntries) {
     const inMonth = getYearMonth(entry.date) === yearMonth
+    const cents = toCents(entry.amount)
 
     if (entry.type === 'tithe') {
-      cumulativePaidTithe += entry.amount
+      cumulativePaidTitheCents += cents
       if (inMonth) {
-        paidTitheMonth += entry.amount
+        paidTitheMonthCents += cents
       }
     } else if (entry.type === 'offering' && inMonth) {
-      offeringsMonth += entry.amount
+      offeringsMonthCents += cents
     }
   }
 
-  const roundedCumulativePaid = roundCurrency(cumulativePaidTithe)
+  const carryoverCents =
+    toCents(cumulativeExpectedTithe) - cumulativePaidTitheCents
 
   return {
     expectedTitheMonth,
-    paidTitheMonth: roundCurrency(paidTitheMonth),
-    offeringsMonth: roundCurrency(offeringsMonth),
+    paidTitheMonth: fromCents(paidTitheMonthCents),
+    offeringsMonth: fromCents(offeringsMonthCents),
     cumulativeExpectedTithe,
-    cumulativePaidTithe: roundedCumulativePaid,
-    carryoverToRestore: roundCurrency(
-      cumulativeExpectedTithe - roundedCumulativePaid,
-    ),
+    cumulativePaidTithe: fromCents(cumulativePaidTitheCents),
+    carryoverToRestore: fromCents(carryoverCents),
   }
 }

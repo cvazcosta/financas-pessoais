@@ -36,29 +36,56 @@ function hasLocalStorage(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
 }
 
-function hasStringId(item: unknown): item is { id: string } {
-  return isPlainObject(item) && typeof item.id === 'string' && item.id.length > 0
+function hasStringId(item: unknown): item is UnknownRecord & { id: string } {
+  return isPlainObject(item) && typeof item.id === 'string' && item.id.trim().length > 0
+}
+
+function validateNumericField(
+  item: UnknownRecord,
+  field: string,
+  collectionName: string,
+): void {
+  const value = item[field]
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(
+      `Backup incompatível: item em "${collectionName}" possui valor inválido no campo "${field}".`,
+    )
+  }
 }
 
 function readCollection<T>(
   record: UnknownRecord,
   key: keyof Omit<FinanceState, 'schemaVersion' | 'updatedAt'>,
   strict: boolean,
+  numericField?: string,
 ): T[] {
   const value = record[key]
   if (value === undefined) {
     if (strict) {
-      throw new Error(`Estrutura inválida: campo obrigatório "${key}" ausente no backup.`)
+      throw new Error(
+        `Backup incompatível: campo obrigatório "${key}" não encontrado.`,
+      )
     }
     return []
   }
 
   if (!Array.isArray(value)) {
-    throw new Error(`Estrutura inválida: o campo "${key}" deve ser uma lista.`)
+    throw new Error(
+      `Backup incompatível: o campo "${key}" deve ser uma lista.`,
+    )
   }
 
-  if (strict && !value.every(hasStringId)) {
-    throw new Error(`Estrutura inválida: todos os itens de "${key}" devem possuir um "id" válido.`)
+  if (strict) {
+    for (const item of value) {
+      if (!hasStringId(item)) {
+        throw new Error(
+          `Backup incompatível: todos os itens de "${key}" devem possuir um "id" válido.`,
+        )
+      }
+      if (numericField) {
+        validateNumericField(item, numericField, key)
+      }
+    }
   }
 
   return value as T[]
@@ -80,26 +107,31 @@ export function createEmptyState(): FinanceState {
 /**
  * Converte e normaliza dados brutos (de versões anteriores ou atuais) para o schema atual.
  */
-export function migrateState(raw: unknown, options: { strict?: boolean } = {}): FinanceState {
+export function migrateState(
+  raw: unknown,
+  options: { strict?: boolean } = {},
+): FinanceState {
   const { strict = false } = options
 
   if (!isPlainObject(raw)) {
-    throw new Error('Dados inválidos: o conteúdo não é um objeto JSON válido.')
+    throw new Error(
+      'Estrutura incompatível: a raiz do arquivo deve ser um objeto JSON.',
+    )
   }
 
   const rawVersion = raw.schemaVersion
   if (rawVersion !== undefined && typeof rawVersion !== 'number') {
-    throw new Error('Versão de schema inválida no arquivo.')
+    throw new Error('Arquivo incompatível: "schemaVersion" inválido.')
   }
 
   const version = rawVersion ?? 0
   if (!Number.isInteger(version) || version < 0) {
-    throw new Error('Versão de schema inválida no arquivo.')
+    throw new Error('Arquivo incompatível: "schemaVersion" inválido.')
   }
 
   if (version > CURRENT_SCHEMA_VERSION) {
     throw new Error(
-      `Versão de schema não suportada (v${version}). Atualize a aplicação para carregar estes dados.`,
+      `Backup gerado por uma versão mais nova (schema v${version}). Atualize a aplicação para restaurar este arquivo.`,
     )
   }
 
@@ -113,16 +145,22 @@ export function migrateState(raw: unknown, options: { strict?: boolean } = {}): 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     updatedAt,
-    accounts: readCollection<Account>(raw, 'accounts', strict),
-    incomes: readCollection<IncomeEntry>(raw, 'incomes', strict),
-    expenses: readCollection<ExpenseBill>(raw, 'expenses', strict),
+    accounts: readCollection<Account>(raw, 'accounts', strict, 'initialBalance'),
+    incomes: readCollection<IncomeEntry>(raw, 'incomes', strict, 'amount'),
+    expenses: readCollection<ExpenseBill>(raw, 'expenses', strict, 'amount'),
     creditCards: readCollection<CreditCard>(raw, 'creditCards', strict),
     installmentPurchases: readCollection<InstallmentPurchase>(
       raw,
       'installmentPurchases',
       strict,
+      'totalAmount',
     ),
-    stewardshipEntries: readCollection<StewardshipEntry>(raw, 'stewardshipEntries', strict),
+    stewardshipEntries: readCollection<StewardshipEntry>(
+      raw,
+      'stewardshipEntries',
+      strict,
+      'amount',
+    ),
   }
 }
 
@@ -140,7 +178,10 @@ export function loadState(): FinanceState {
     const parsed: unknown = JSON.parse(serialized)
     return migrateState(parsed)
   } catch (error) {
-    console.warn('Falha ao carregar estado do localStorage; iniciando estado vazio.', error)
+    console.warn(
+      'Falha ao carregar estado do localStorage; iniciando estado vazio.',
+      error,
+    )
     return createEmptyState()
   }
 }
@@ -173,7 +214,10 @@ export function toBackupPayload(state: FinanceState): BackupPayload {
 }
 
 export function exportBackupJson(state: FinanceState): void {
-  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') {
+  if (
+    typeof document === 'undefined' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
     throw new Error('Exportação de arquivo indisponível neste ambiente.')
   }
 
@@ -192,33 +236,53 @@ export function exportBackupJson(state: FinanceState): void {
   URL.revokeObjectURL(url)
 }
 
-export async function importBackupJson(file: File): Promise<ImportBackupResult> {
+export async function importBackupJson(
+  file: File,
+): Promise<ImportBackupResult> {
   try {
     const text = await file.text()
     if (!text.trim()) {
-      return { ok: false, error: 'O arquivo selecionado está vazio.' }
+      return {
+        ok: false,
+        error:
+          'O arquivo selecionado está vazio. Selecione um backup .json válido.',
+      }
     }
 
     let parsed: unknown
     try {
       parsed = JSON.parse(text)
     } catch {
-      return { ok: false, error: 'Arquivo JSON inválido ou corrompido.' }
+      return {
+        ok: false,
+        error:
+          'O arquivo não contém um JSON válido (pode estar corrompido ou truncado).',
+      }
     }
 
     if (!isPlainObject(parsed)) {
-      return { ok: false, error: 'O backup deve conter um objeto JSON válido.' }
+      return {
+        ok: false,
+        error:
+          'Estrutura incompatível: a raiz do arquivo deve ser um objeto JSON.',
+      }
     }
 
     if (parsed.schemaVersion === undefined) {
-      return { ok: false, error: 'Backup inválido: campo "schemaVersion" ausente.' }
+      return {
+        ok: false,
+        error:
+          'Arquivo incompatível: campo obrigatório "schemaVersion" não encontrado.',
+      }
     }
 
     const migrated = migrateState(parsed, { strict: true })
     return { ok: true, state: migrated }
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : 'Erro desconhecido ao importar o arquivo de backup.'
+      error instanceof Error
+        ? error.message
+        : 'Erro desconhecido ao importar o arquivo de backup.'
     return { ok: false, error: message }
   }
 }

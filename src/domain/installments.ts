@@ -1,4 +1,5 @@
 import type { CreditCard, InstallmentPurchase } from '../types/finance'
+import { divideIntoInstallments, fromCents, toCents } from './money'
 
 export interface GeneratedInstallment {
   id: string
@@ -21,10 +22,6 @@ export interface MonthlyCardInvoice {
   billingMonth: string
   totalAmount: number
   installments: GeneratedInstallment[]
-}
-
-function roundCurrency(value: number): number {
-  return Math.round(value * 100) / 100
 }
 
 /**
@@ -63,35 +60,29 @@ export function suggestFirstBillingMonth(
 export function generateInstallmentsForPurchase(
   purchase: InstallmentPurchase,
 ): GeneratedInstallment[] {
-  const totalCount = Math.max(1, Math.floor(purchase.installmentsCount))
-  const baseAmount = roundCurrency(purchase.totalAmount / totalCount)
-  const items: GeneratedInstallment[] = []
+  const amounts = divideIntoInstallments(
+    purchase.totalAmount,
+    purchase.installmentsCount,
+  )
+  const totalCount = amounts.length
 
-  let allocated = 0
-  for (let index = 1; index <= totalCount; index++) {
-    const isLast = index === totalCount
-    const amount = isLast
-      ? roundCurrency(purchase.totalAmount - allocated)
-      : baseAmount
-    allocated = roundCurrency(allocated + amount)
-
-    items.push({
-      id: `${purchase.id}:${index}`,
+  return amounts.map((amount, index) => {
+    const installmentNumber = index + 1
+    return {
+      id: `${purchase.id}:${installmentNumber}`,
       purchaseId: purchase.id,
       cardId: purchase.cardId,
       description: purchase.description,
       category: purchase.category,
       purchaseDate: purchase.purchaseDate,
-      installmentNumber: index,
+      installmentNumber,
       totalInstallments: totalCount,
-      remainingInstallments: totalCount - index,
-      label: `${index}/${totalCount}`,
+      remainingInstallments: totalCount - installmentNumber,
+      label: `${installmentNumber}/${totalCount}`,
       amount,
-      billingMonth: addMonths(purchase.firstBillingMonth, index - 1),
-    })
-  }
-
-  return items
+      billingMonth: addMonths(purchase.firstBillingMonth, index),
+    }
+  })
 }
 
 /**
@@ -115,14 +106,15 @@ export function getCardInvoiceForMonth(
     purchases.filter((purchase) => purchase.cardId === cardId),
   ).filter((item) => item.billingMonth === billingMonth)
 
-  const totalAmount = roundCurrency(
-    installments.reduce((sum, item) => sum + item.amount, 0),
+  const totalCents = installments.reduce(
+    (sum, item) => sum + toCents(item.amount),
+    0,
   )
 
   return {
     cardId,
     billingMonth,
-    totalAmount,
+    totalAmount: fromCents(totalCents),
     installments,
   }
 }
@@ -147,9 +139,9 @@ export function sumMonthlyCardInvoices(
   purchases: InstallmentPurchase[],
   billingMonth: string,
 ): number {
-  const total = generateAllInstallments(purchases)
+  const totalCents = generateAllInstallments(purchases)
     .filter((item) => item.billingMonth === billingMonth)
-    .reduce((sum, item) => sum + item.amount, 0)
+    .reduce((sum, item) => sum + toCents(item.amount), 0)
 
-  return roundCurrency(total)
+  return fromCents(totalCents)
 }

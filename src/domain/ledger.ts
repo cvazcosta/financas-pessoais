@@ -5,15 +5,12 @@ import type {
   LedgerEvent,
   StewardshipEntry,
 } from '../types/finance'
+import { fromCents, toCents } from './money'
 
 export interface LedgerSourceData {
   incomes: IncomeEntry[]
   expenses: ExpenseBill[]
   stewardshipEntries: StewardshipEntry[]
-}
-
-function roundCurrency(value: number): number {
-  return Math.round(value * 100) / 100
 }
 
 function compareEventsChronologically(
@@ -32,7 +29,7 @@ function compareEventsChronologically(
 
 /**
  * Extrai e ordena cronologicamente todos os eventos de extrato de uma conta,
- * recalculando `balanceAfter` a partir do saldo inicial.
+ * recalculando `balanceAfter` em centavos inteiros a partir do saldo inicial.
  */
 export function buildAccountLedger(
   account: Account,
@@ -50,7 +47,7 @@ export function buildAccountLedger(
       source: 'income',
       sourceId: income.id,
       description: income.description,
-      amount: roundCurrency(income.amount),
+      amount: fromCents(toCents(income.amount)),
     })
   }
 
@@ -64,7 +61,7 @@ export function buildAccountLedger(
       source: 'expense',
       sourceId: expense.id,
       description: expense.description,
-      amount: roundCurrency(expense.amount),
+      amount: fromCents(toCents(expense.amount)),
     })
   }
 
@@ -78,19 +75,20 @@ export function buildAccountLedger(
       source: 'stewardship',
       sourceId: entry.id,
       description: entry.description,
-      amount: roundCurrency(entry.amount),
+      amount: fromCents(toCents(entry.amount)),
     })
   }
 
   rawEvents.sort(compareEventsChronologically)
 
-  let runningBalance = roundCurrency(account.initialBalance)
+  let runningCents = toCents(account.initialBalance)
   return rawEvents.map((event) => {
-    const delta = event.type === 'inflow' ? event.amount : -event.amount
-    runningBalance = roundCurrency(runningBalance + delta)
+    const deltaCents =
+      event.type === 'inflow' ? toCents(event.amount) : -toCents(event.amount)
+    runningCents += deltaCents
     return {
       ...event,
-      balanceAfter: runningBalance,
+      balanceAfter: fromCents(runningCents),
     }
   })
 }
@@ -104,7 +102,7 @@ export function calculateAccountBalance(
 ): number {
   const ledger = buildAccountLedger(account, data)
   if (ledger.length === 0) {
-    return roundCurrency(account.initialBalance)
+    return fromCents(toCents(account.initialBalance))
   }
   return ledger[ledger.length - 1].balanceAfter
 }
@@ -130,9 +128,9 @@ export function calculateTotalEffectiveCash(
   accounts: Account[],
   data: LedgerSourceData,
 ): number {
-  const total = accounts.reduce(
-    (sum, account) => sum + calculateAccountBalance(account, data),
+  const totalCents = accounts.reduce(
+    (sum, account) => sum + toCents(calculateAccountBalance(account, data)),
     0,
   )
-  return roundCurrency(total)
+  return fromCents(totalCents)
 }
