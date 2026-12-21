@@ -1,9 +1,19 @@
-import type { IncomeEntry } from '../types/finance'
+import type { IncomeEntry, StewardshipEntry } from '../types/finance'
 
 export interface TitheSummary {
   totalIncome: number
   titheableIncome: number
   expectedTithe: number
+}
+
+export interface StewardshipSummary {
+  expectedTitheMonth: number
+  paidTitheMonth: number
+  offeringsMonth: number
+  cumulativeExpectedTithe: number
+  cumulativePaidTithe: number
+  /** Saldo acumulado pendente de restituição (positivo = falta restituir; negativo = adiantamento). Ofertas não abatem este saldo. */
+  carryoverToRestore: number
 }
 
 function roundCurrency(value: number): number {
@@ -103,5 +113,52 @@ export function calculateCumulativeTitheSummary(
     totalIncome: roundedTotal,
     titheableIncome: roundedTitheable,
     expectedTithe: calculateTenPercent(roundedTitheable),
+  }
+}
+
+/**
+ * Calcula a fidelidade mensal e o saldo acumulado de restituição de dízimos.
+ * Ofertas entram como registro próprio e NÃO abatem o dízimo esperado.
+ */
+export function calculateStewardshipSummary(
+  incomes: IncomeEntry[],
+  stewardshipEntries: StewardshipEntry[],
+  yearMonth: string,
+): StewardshipSummary {
+  const expectedTitheMonth = calculateTenPercent(
+    sumMonthlyTitheableIncome(incomes, yearMonth),
+  )
+  const cumulativeExpectedTithe = calculateTenPercent(
+    sumCumulativeTitheableIncome(incomes),
+  )
+
+  let paidTitheMonth = 0
+  let offeringsMonth = 0
+  let cumulativePaidTithe = 0
+
+  for (const entry of stewardshipEntries) {
+    const inMonth = getYearMonth(entry.date) === yearMonth
+
+    if (entry.type === 'tithe') {
+      cumulativePaidTithe += entry.amount
+      if (inMonth) {
+        paidTitheMonth += entry.amount
+      }
+    } else if (entry.type === 'offering' && inMonth) {
+      offeringsMonth += entry.amount
+    }
+  }
+
+  const roundedCumulativePaid = roundCurrency(cumulativePaidTithe)
+
+  return {
+    expectedTitheMonth,
+    paidTitheMonth: roundCurrency(paidTitheMonth),
+    offeringsMonth: roundCurrency(offeringsMonth),
+    cumulativeExpectedTithe,
+    cumulativePaidTithe: roundedCumulativePaid,
+    carryoverToRestore: roundCurrency(
+      cumulativeExpectedTithe - roundedCumulativePaid,
+    ),
   }
 }

@@ -8,9 +8,11 @@ export {
 export {
   calculateCumulativeTitheSummary,
   calculateMonthlyTitheSummary,
+  calculateStewardshipSummary,
   calculateTenPercent,
   getYearMonth,
   sumCumulativeTitheableIncome,
   sumMonthlyTitheableIncome,
+  type StewardshipSummary,
   type TitheSummary,
 } from './tithe'

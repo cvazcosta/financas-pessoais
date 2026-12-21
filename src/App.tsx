@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import {
-  calculateMonthlyTitheSummary,
+  calculateStewardshipSummary,
   calculateTotalEffectiveCash,
 } from './domain'
-import { AccountsPanel, IncomePanel } from './features'
+import { AccountsPanel, IncomePanel, StewardshipPanel } from './features'
 import { useFinanceState } from './storage'
-import type { Account, IncomeEntry } from './types/finance'
+import type { Account, IncomeEntry, StewardshipEntry } from './types/finance'
 
-type ActiveTab = 'overview' | 'accounts' | 'income'
+type ActiveTab = 'overview' | 'accounts' | 'income' | 'stewardship'
 
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', {
@@ -36,9 +36,14 @@ export function App() {
     [ledgerData, state.accounts],
   )
 
-  const currentMonthTithe = useMemo(
-    () => calculateMonthlyTitheSummary(state.incomes, currentMonth),
-    [currentMonth, state.incomes],
+  const stewardshipSummary = useMemo(
+    () =>
+      calculateStewardshipSummary(
+        state.incomes,
+        state.stewardshipEntries,
+        currentMonth,
+      ),
+    [currentMonth, state.incomes, state.stewardshipEntries],
   )
 
   function handleAddAccount(
@@ -119,6 +124,29 @@ export function App() {
     }))
   }
 
+  function handleAddStewardship(
+    input: Omit<StewardshipEntry, 'id' | 'createdAt'>,
+  ) {
+    const newEntry: StewardshipEntry = {
+      ...input,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+    }
+    setState((prev) => ({
+      ...prev,
+      stewardshipEntries: [...prev.stewardshipEntries, newEntry],
+    }))
+  }
+
+  function handleDeleteStewardship(id: string) {
+    setState((prev) => ({
+      ...prev,
+      stewardshipEntries: prev.stewardshipEntries.filter(
+        (entry) => entry.id !== id,
+      ),
+    }))
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -164,6 +192,17 @@ export function App() {
             >
               Entradas
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('stewardship')}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                activeTab === 'stewardship'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              Mordomia
+            </button>
           </nav>
         </div>
       </header>
@@ -175,7 +214,7 @@ export function App() {
               Resumo atual
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Visão consolidada do dinheiro efetivo em suas contas e reservas.
+              Visão consolidada do dinheiro efetivo em suas contas e mordomia.
             </p>
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
@@ -188,18 +227,24 @@ export function App() {
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Entradas ({currentMonth})
+                  Dízimo esperado ({currentMonth})
                 </p>
                 <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
-                  {formatBRL(currentMonthTithe.totalIncome)}
+                  {formatBRL(stewardshipSummary.expectedTitheMonth)}
                 </p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Dízimo esperado ({currentMonth})
+                  Restituição acumulada
                 </p>
-                <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
-                  {formatBRL(currentMonthTithe.expectedTithe)}
+                <p
+                  className={`mt-1 text-xl font-semibold tabular-nums ${
+                    stewardshipSummary.carryoverToRestore > 0
+                      ? 'text-indigo-600'
+                      : 'text-emerald-600'
+                  }`}
+                >
+                  {formatBRL(stewardshipSummary.carryoverToRestore)}
                 </p>
               </div>
             </div>
@@ -223,6 +268,16 @@ export function App() {
             onAddIncome={handleAddIncome}
             onUpdateIncome={handleUpdateIncome}
             onDeleteIncome={handleDeleteIncome}
+          />
+        )}
+
+        {activeTab === 'stewardship' && (
+          <StewardshipPanel
+            accounts={state.accounts}
+            incomes={state.incomes}
+            stewardshipEntries={state.stewardshipEntries}
+            onAddEntry={handleAddStewardship}
+            onDeleteEntry={handleDeleteStewardship}
           />
         )}
       </main>
