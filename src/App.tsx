@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
-import { calculateTotalEffectiveCash } from './domain'
-import { AccountsPanel } from './features'
+import {
+  calculateMonthlyTitheSummary,
+  calculateTotalEffectiveCash,
+} from './domain'
+import { AccountsPanel, IncomePanel } from './features'
 import { useFinanceState } from './storage'
-import type { Account } from './types/finance'
+import type { Account, IncomeEntry } from './types/finance'
 
-type ActiveTab = 'overview' | 'accounts'
+type ActiveTab = 'overview' | 'accounts' | 'income'
 
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', {
@@ -16,6 +19,8 @@ function formatBRL(value: number): string {
 export function App() {
   const { state, setState } = useFinanceState()
   const [activeTab, setActiveTab] = useState<ActiveTab>('accounts')
+
+  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
 
   const ledgerData = useMemo(
     () => ({
@@ -29,6 +34,11 @@ export function App() {
   const totalEffectiveCash = useMemo(
     () => calculateTotalEffectiveCash(state.accounts, ledgerData),
     [ledgerData, state.accounts],
+  )
+
+  const currentMonthTithe = useMemo(
+    () => calculateMonthlyTitheSummary(state.incomes, currentMonth),
+    [currentMonth, state.incomes],
   )
 
   function handleAddAccount(
@@ -73,6 +83,42 @@ export function App() {
     }))
   }
 
+  function handleAddIncome(input: Omit<IncomeEntry, 'id' | 'createdAt'>) {
+    const newIncome: IncomeEntry = {
+      ...input,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+    }
+    setState((prev) => ({
+      ...prev,
+      incomes: [...prev.incomes, newIncome],
+    }))
+  }
+
+  function handleUpdateIncome(
+    id: string,
+    input: Omit<IncomeEntry, 'id' | 'createdAt'>,
+  ) {
+    setState((prev) => ({
+      ...prev,
+      incomes: prev.incomes.map((entry) =>
+        entry.id === id
+          ? {
+              ...entry,
+              ...input,
+            }
+          : entry,
+      ),
+    }))
+  }
+
+  function handleDeleteIncome(id: string) {
+    setState((prev) => ({
+      ...prev,
+      incomes: prev.incomes.filter((entry) => entry.id !== id),
+    }))
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -84,7 +130,7 @@ export function App() {
             </h1>
           </div>
 
-          <nav className="flex items-center gap-2">
+          <nav className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('overview')}
@@ -107,12 +153,23 @@ export function App() {
             >
               Contas &amp; Extrato
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('income')}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                activeTab === 'income'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              Entradas
+            </button>
           </nav>
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-8">
-        {activeTab === 'overview' ? (
+        {activeTab === 'overview' && (
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
             <h2 className="text-base font-semibold text-slate-900">
               Resumo atual
@@ -131,29 +188,41 @@ export function App() {
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Contas ativas
+                  Entradas ({currentMonth})
                 </p>
                 <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
-                  {state.accounts.length}
+                  {formatBRL(currentMonthTithe.totalIncome)}
                 </p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Restituição de dízimo
+                  Dízimo esperado ({currentMonth})
                 </p>
                 <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
-                  R$ 0,00
+                  {formatBRL(currentMonthTithe.expectedTithe)}
                 </p>
               </div>
             </div>
           </div>
-        ) : (
+        )}
+
+        {activeTab === 'accounts' && (
           <AccountsPanel
             accounts={state.accounts}
             ledgerData={ledgerData}
             onAddAccount={handleAddAccount}
             onUpdateAccount={handleUpdateAccount}
             onDeleteAccount={handleDeleteAccount}
+          />
+        )}
+
+        {activeTab === 'income' && (
+          <IncomePanel
+            accounts={state.accounts}
+            incomes={state.incomes}
+            onAddIncome={handleAddIncome}
+            onUpdateIncome={handleUpdateIncome}
+            onDeleteIncome={handleDeleteIncome}
           />
         )}
       </main>
