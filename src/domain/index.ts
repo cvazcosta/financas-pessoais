@@ -6,6 +6,17 @@ export {
   sumPendingExpenses,
 } from './expenses'
 export {
+  addMonths,
+  generateAllInstallments,
+  generateInstallmentsForPurchase,
+  getCardInvoiceForMonth,
+  getMonthlyInvoicesByCard,
+  suggestFirstBillingMonth,
+  sumMonthlyCardInvoices,
+  type GeneratedInstallment,
+  type MonthlyCardInvoice,
+} from './installments'
+export {
   buildAccountLedger,
   calculateAccountBalance,
   calculateAccountBalances,

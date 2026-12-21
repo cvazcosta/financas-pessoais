@@ -5,19 +5,29 @@ import {
 } from './domain'
 import {
   AccountsPanel,
+  CardsPanel,
   ExpensesPanel,
   IncomePanel,
   StewardshipPanel,
 } from './features'
+import { getCardInvoiceMarker } from './features/cards/CardsPanel'
 import { useFinanceState } from './storage'
 import type {
   Account,
+  CreditCard,
   ExpenseBill,
   IncomeEntry,
+  InstallmentPurchase,
   StewardshipEntry,
 } from './types/finance'
 
-type ActiveTab = 'overview' | 'accounts' | 'income' | 'stewardship' | 'expenses'
+type ActiveTab =
+  | 'overview'
+  | 'accounts'
+  | 'income'
+  | 'stewardship'
+  | 'expenses'
+  | 'cards'
 
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', {
@@ -216,6 +226,79 @@ export function App() {
     }))
   }
 
+  function handleAddCard(input: Omit<CreditCard, 'id' | 'createdAt'>) {
+    const newCard: CreditCard = {
+      ...input,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+    }
+    setState((prev) => ({
+      ...prev,
+      creditCards: [...prev.creditCards, newCard],
+    }))
+  }
+
+  function handleDeleteCard(id: string) {
+    setState((prev) => ({
+      ...prev,
+      creditCards: prev.creditCards.filter((card) => card.id !== id),
+      installmentPurchases: prev.installmentPurchases.filter(
+        (purchase) => purchase.cardId !== id,
+      ),
+    }))
+  }
+
+  function handleAddPurchase(
+    input: Omit<InstallmentPurchase, 'id' | 'createdAt'>,
+  ) {
+    const newPurchase: InstallmentPurchase = {
+      ...input,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+    }
+    setState((prev) => ({
+      ...prev,
+      installmentPurchases: [...prev.installmentPurchases, newPurchase],
+    }))
+  }
+
+  function handleDeletePurchase(id: string) {
+    setState((prev) => ({
+      ...prev,
+      installmentPurchases: prev.installmentPurchases.filter(
+        (purchase) => purchase.id !== id,
+      ),
+    }))
+  }
+
+  function handlePayInvoice(params: {
+    card: CreditCard
+    billingMonth: string
+    amount: number
+    accountId: string
+    paidAt: string
+  }) {
+    const marker = getCardInvoiceMarker(params.card.id, params.billingMonth)
+    const dueDayStr = String(params.card.dueDay).padStart(2, '0')
+    const newExpense: ExpenseBill = {
+      id: crypto.randomUUID(),
+      description: `Fatura ${params.card.name} (${params.billingMonth})`,
+      amount: params.amount,
+      dueDate: `${params.billingMonth}-${dueDayStr}`,
+      category: 'Cartão / Crediário',
+      isHousehold: false,
+      status: 'paid',
+      paidAt: params.paidAt,
+      accountId: params.accountId,
+      notes: marker,
+      createdAt: new Date().toISOString(),
+    }
+    setState((prev) => ({
+      ...prev,
+      expenses: [...prev.expenses, newExpense],
+    }))
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -282,6 +365,17 @@ export function App() {
               }`}
             >
               Despesas &amp; Casa
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('cards')}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                activeTab === 'cards'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              Cartões
             </button>
           </nav>
         </div>
@@ -369,6 +463,20 @@ export function App() {
             onUpdateExpense={handleUpdateExpense}
             onToggleStatus={handleToggleExpenseStatus}
             onDeleteExpense={handleDeleteExpense}
+          />
+        )}
+
+        {activeTab === 'cards' && (
+          <CardsPanel
+            accounts={state.accounts}
+            cards={state.creditCards}
+            purchases={state.installmentPurchases}
+            expenses={state.expenses}
+            onAddCard={handleAddCard}
+            onDeleteCard={handleDeleteCard}
+            onAddPurchase={handleAddPurchase}
+            onDeletePurchase={handleDeletePurchase}
+            onPayInvoice={handlePayInvoice}
           />
         )}
       </main>
