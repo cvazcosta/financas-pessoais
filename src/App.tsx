@@ -3,11 +3,21 @@ import {
   calculateStewardshipSummary,
   calculateTotalEffectiveCash,
 } from './domain'
-import { AccountsPanel, IncomePanel, StewardshipPanel } from './features'
+import {
+  AccountsPanel,
+  ExpensesPanel,
+  IncomePanel,
+  StewardshipPanel,
+} from './features'
 import { useFinanceState } from './storage'
-import type { Account, IncomeEntry, StewardshipEntry } from './types/finance'
+import type {
+  Account,
+  ExpenseBill,
+  IncomeEntry,
+  StewardshipEntry,
+} from './types/finance'
 
-type ActiveTab = 'overview' | 'accounts' | 'income' | 'stewardship'
+type ActiveTab = 'overview' | 'accounts' | 'income' | 'stewardship' | 'expenses'
 
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', {
@@ -147,6 +157,65 @@ export function App() {
     }))
   }
 
+  function handleAddExpense(input: Omit<ExpenseBill, 'id' | 'createdAt'>) {
+    const newExpense: ExpenseBill = {
+      ...input,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+    }
+    setState((prev) => ({
+      ...prev,
+      expenses: [...prev.expenses, newExpense],
+    }))
+  }
+
+  function handleUpdateExpense(
+    id: string,
+    input: Omit<ExpenseBill, 'id' | 'createdAt'>,
+  ) {
+    setState((prev) => ({
+      ...prev,
+      expenses: prev.expenses.map((expense) =>
+        expense.id === id
+          ? {
+              ...expense,
+              ...input,
+            }
+          : expense,
+      ),
+    }))
+  }
+
+  function handleToggleExpenseStatus(id: string, accountId?: string) {
+    const today = new Date().toISOString().slice(0, 10)
+    setState((prev) => ({
+      ...prev,
+      expenses: prev.expenses.map((expense) => {
+        if (expense.id !== id) return expense
+        if (expense.status === 'pending') {
+          return {
+            ...expense,
+            status: 'paid',
+            paidAt: today,
+            accountId: accountId ?? expense.accountId ?? prev.accounts[0]?.id,
+          }
+        }
+        return {
+          ...expense,
+          status: 'pending',
+          paidAt: undefined,
+        }
+      }),
+    }))
+  }
+
+  function handleDeleteExpense(id: string) {
+    setState((prev) => ({
+      ...prev,
+      expenses: prev.expenses.filter((expense) => expense.id !== id),
+    }))
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -202,6 +271,17 @@ export function App() {
               }`}
             >
               Mordomia
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('expenses')}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                activeTab === 'expenses'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              Despesas &amp; Casa
             </button>
           </nav>
         </div>
@@ -278,6 +358,17 @@ export function App() {
             stewardshipEntries={state.stewardshipEntries}
             onAddEntry={handleAddStewardship}
             onDeleteEntry={handleDeleteStewardship}
+          />
+        )}
+
+        {activeTab === 'expenses' && (
+          <ExpensesPanel
+            accounts={state.accounts}
+            expenses={state.expenses}
+            onAddExpense={handleAddExpense}
+            onUpdateExpense={handleUpdateExpense}
+            onToggleStatus={handleToggleExpenseStatus}
+            onDeleteExpense={handleDeleteExpense}
           />
         )}
       </main>

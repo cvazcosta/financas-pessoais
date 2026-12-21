@@ -1,4 +1,11 @@
 export {
+  getExpenseCashDate,
+  getPaidExpensesForMonth,
+  getPendingExpenses,
+  sumMonthlyPaidExpenses,
+  sumPendingExpenses,
+} from './expenses'
+export {
   buildAccountLedger,
   calculateAccountBalance,
   calculateAccountBalances,
